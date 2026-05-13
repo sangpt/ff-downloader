@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# App state and sensitive config
+settings.json
+tasks.json
+
+# Download directory
+downloads/

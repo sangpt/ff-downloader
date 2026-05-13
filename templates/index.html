@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FF Batch Downloader</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <header>
+            <h1>FF Downloader</h1>
+            <button id="settings-btn" class="icon-button" title="Settings">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            </button>
+        </header>
+
+        <main>
+            <div class="input-section glass-panel">
+                <textarea id="links-input" placeholder="Paste fuckingfast.co links here...&#10;One link per line"></textarea>
+                <div class="actions">
+                    <button id="add-btn" class="primary-button">Download</button>
+                </div>
+            </div>
+
+            <div class="downloads-section glass-panel">
+                <div class="section-header">
+                    <h2>Downloads</h2>
+                    <span id="stats-badge" class="badge">0 Active</span>
+                </div>
+                
+                <div class="filters">
+                    <button class="filter-btn active" data-filter="all">All</button>
+                    <button class="filter-btn" data-filter="pending">Pending</button>
+                    <button class="filter-btn" data-filter="downloading">Downloading</button>
+                    <button class="filter-btn" data-filter="paused">Paused</button>
+                    <button class="filter-btn" data-filter="completed">Completed</button>
+                    <button class="filter-btn" data-filter="error">Error</button>
+                </div>
+
+                <div id="downloads-list" class="downloads-list">
+                    <!-- Tasks will be injected here -->
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="modal">
+        <div class="modal-content glass-panel">
+            <div class="modal-header">
+                <h2>Settings</h2>
+                <button id="close-settings" class="icon-button">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="save-dir">Download Directory:</label>
+                    <input type="text" id="save-dir" placeholder="e.g. C:\Downloads">
+                </div>
+                <div class="form-group">
+                    <label for="max-concurrent">Concurrent Downloads:</label>
+                    <input type="number" id="max-concurrent" min="1" max="10" value="5">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="save-settings" class="primary-button">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Confirm Modal -->
+    <div id="delete-modal" class="modal">
+        <div class="modal-content glass-panel">
+            <div class="modal-header">
+                <h2>Delete File</h2>
+                <button id="close-delete" class="icon-button">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to remove this task from the list?</p>
+                <div class="form-group" style="margin-top: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                    <input type="checkbox" id="delete-from-disk" style="width: auto;">
+                    <label for="delete-from-disk" style="margin: 0;">Also delete downloaded file from disk</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="cancel-delete" class="filter-btn" style="margin-right: 1rem;">Cancel</button>
+                <button id="confirm-delete" class="primary-button" style="background: var(--error);">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/app.js?v=2"></script>
+</body>
+</html>
