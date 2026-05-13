@@ -1,6 +1,6 @@
-# FF Downloader
+# FuckingFast Downloader
 
-An advanced, locally-hosted web application for managing batch file downloads. FF Downloader provides state persistence, comprehensive task control, and enhanced UI/UX for managing bulk downloads efficiently.
+An advanced, locally-hosted web application for managing batch file downloads. FuckingFast Downloader provides state persistence, comprehensive task control, and enhanced UI/UX for managing bulk downloads efficiently.
 
 ## Features
 
