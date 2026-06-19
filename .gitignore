@@ -1,11 +1,2 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-
-# App state and sensitive config
-settings.json
-tasks.json
-
-# Download directory
-downloads/
+# Created by venv; see https://docs.python.org/3/library/venv.html
+*

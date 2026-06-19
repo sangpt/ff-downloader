@@ -7,7 +7,78 @@ import urllib.parse
 import threading
 import requests
 import subprocess
+import socket
 from flask import Flask, request, jsonify, render_template
+
+# Save original getaddrinfo
+original_getaddrinfo = socket.getaddrinfo
+_resolved_ips_cache = {}
+_in_resolve = False
+
+def resolve_doh(domain):
+    global _in_resolve
+    if _in_resolve:
+        return []
+    _in_resolve = True
+    try:
+        # Try resolving via Cloudflare DoH first
+        url = f"https://cloudflare-dns.com/dns-query?name={domain}&type=A"
+        headers = {"Accept": "application/dns-json"}
+        r = requests.get(url, headers=headers, timeout=3)
+        if r.status_code == 200:
+            data = r.json()
+            ips = [ans["data"] for ans in data.get("Answer", []) if ans.get("type") == 1]
+            if ips:
+                return ips
+    except Exception:
+        pass
+        
+    try:
+        # Try resolving via Google DoH as fallback
+        url = f"https://dns.google/resolve?name={domain}&type=A"
+        r = requests.get(url, timeout=3)
+        if r.status_code == 200:
+            data = r.json()
+            ips = [ans["data"] for ans in data.get("Answer", []) if ans.get("type") == 1]
+            if ips:
+                return ips
+    except Exception:
+        pass
+    finally:
+        _in_resolve = False
+        
+    # Hardcoded fallbacks if both DoH APIs fail
+    fallback_ips = {
+        'pastabillites.to': ['104.26.0.106', '104.26.1.106', '172.67.69.110'],
+        'dl.fuckingfast.co': ['104.26.0.106', '104.26.1.106', '172.67.69.110'],
+        'fuckingfast.co': ['104.18.2.176', '104.18.3.176']
+    }
+    return fallback_ips.get(domain, [])
+
+def custom_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
+    target_hosts = ['dl.fuckingfast.co', 'pastabillites.to', 'fuckingfast.co']
+    if host in target_hosts:
+        if host not in _resolved_ips_cache:
+            domain_to_resolve = 'pastabillites.to' if host in ['dl.fuckingfast.co', 'pastabillites.to'] else host
+            ips = resolve_doh(domain_to_resolve)
+            if ips:
+                _resolved_ips_cache[host] = ips
+            else:
+                if host in ['dl.fuckingfast.co', 'pastabillites.to']:
+                    _resolved_ips_cache[host] = ['104.26.0.106', '104.26.1.106', '172.67.69.110']
+                else:
+                    _resolved_ips_cache[host] = ['104.18.2.176', '104.18.3.176']
+        
+        ips = _resolved_ips_cache[host]
+        results = []
+        for ip in ips:
+            results.append((socket.AF_INET, socket.SOCK_STREAM, 6, '', (ip, port)))
+        return results
+        
+    return original_getaddrinfo(host, port, family, type, proto, flags)
+
+socket.getaddrinfo = custom_getaddrinfo
+
 
 app = Flask(__name__)
 
@@ -74,9 +145,14 @@ def download_worker(task_id):
     task['error_msg'] = ""
     save_state()
     
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Referer': 'https://fuckingfast.co/'
+    }
+    
     try:
         # Step 1: Fetch original URL
-        resp = requests.get(task['original_url'], timeout=10)
+        resp = requests.get(task['original_url'], headers=headers, timeout=10)
         resp.raise_for_status()
         
         # Extract link
@@ -86,7 +162,6 @@ def download_worker(task_id):
             
         direct_link = match.group(1)
         
-        headers = {}
         resume_mode = False
         save_path = ""
         
@@ -323,6 +398,28 @@ def api_delete_task(task_id):
         save_state()
         return jsonify({"success": True})
     return jsonify({"success": False, "error": "Not found"}), 404
+
+@app.route('/api/tasks/clear', methods=['POST'])
+def api_clear_tasks():
+    data = request.json or {}
+    delete_files = data.get('delete_files', False)
+    
+    for task_id in list(tasks.keys()):
+        task = tasks[task_id]
+        if task['status'] == 'downloading':
+            task['cancel_flag'] = True
+            
+        if delete_files and task.get('filename'):
+            path = os.path.join(settings['save_dir'], task['filename'])
+            if os.path.exists(path):
+                try:
+                    os.remove(path)
+                except:
+                    pass
+        del tasks[task_id]
+        
+    save_state()
+    return jsonify({"success": True})
 
 if __name__ == '__main__':
     app.run(host='127.0.0.1', port=5000, debug=False)

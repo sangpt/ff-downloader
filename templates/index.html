@@ -26,8 +26,11 @@
 
             <div class="downloads-section glass-panel">
                 <div class="section-header">
-                    <h2>Downloads</h2>
-                    <span id="stats-badge" class="badge">0 Active</span>
+                    <div style="display: flex; align-items: center; gap: 0.75rem;">
+                        <h2>Downloads</h2>
+                        <span id="stats-badge" class="badge">0 Active</span>
+                    </div>
+                    <button id="clear-all-btn" class="filter-btn" style="background: rgba(239, 68, 68, 0.1); color: var(--error); border-color: rgba(239, 68, 68, 0.2);" title="Delete all tasks">Delete All</button>
                 </div>
                 
                 <div class="filters">
@@ -37,6 +40,37 @@
                     <button class="filter-btn" data-filter="paused">Paused</button>
                     <button class="filter-btn" data-filter="completed">Completed</button>
                     <button class="filter-btn" data-filter="error">Error</button>
+                </div>
+
+                <div class="controls-bar">
+                    <div class="sort-control">
+                        <label for="sort-select">Sort by:</label>
+                        <select id="sort-select" class="styled-select">
+                            <option value="default">Default (Newest first)</option>
+                            <option value="name-asc">Filename (A-Z)</option>
+                            <option value="name-desc">Filename (Z-A)</option>
+                        </select>
+                    </div>
+                    
+                    <div class="pagination-control">
+                        <div class="per-page-control">
+                            <label for="per-page-select">Per page:</label>
+                            <select id="per-page-select" class="styled-select">
+                                <option value="10">10</option>
+                                <option value="25" selected>25</option>
+                                <option value="50">50</option>
+                            </select>
+                        </div>
+                        <div class="page-nav">
+                            <button id="prev-page-btn" class="icon-button page-btn" title="Previous Page" disabled>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                            </button>
+                            <span id="page-info">Page 1 / 1</span>
+                            <button id="next-page-btn" class="icon-button page-btn" title="Next Page" disabled>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <div id="downloads-list" class="downloads-list">
@@ -86,6 +120,27 @@
             <div class="modal-footer">
                 <button id="cancel-delete" class="filter-btn" style="margin-right: 1rem;">Cancel</button>
                 <button id="confirm-delete" class="primary-button" style="background: var(--error);">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Clear All Confirm Modal -->
+    <div id="clear-all-modal" class="modal">
+        <div class="modal-content glass-panel">
+            <div class="modal-header">
+                <h2>Delete All Tasks</h2>
+                <button id="close-clear-all" class="icon-button">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to remove all tasks from the list?</p>
+                <div class="form-group" style="margin-top: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                    <input type="checkbox" id="clear-all-from-disk" style="width: auto;">
+                    <label for="clear-all-from-disk" style="margin: 0;">Also delete downloaded files from disk</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="cancel-clear-all" class="filter-btn" style="margin-right: 1rem;">Cancel</button>
+                <button id="confirm-clear-all" class="primary-button" style="background: var(--error);">Delete All</button>
             </div>
         </div>
     </div>

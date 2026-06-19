@@ -29,16 +29,88 @@ document.addEventListener('DOMContentLoaded', () => {
     const maxConcurrentInput = document.getElementById('max-concurrent');
 
     let currentFilter = 'all';
+    let currentPage = 1;
+    let perPage = 25;
+    let currentSort = 'default';
+    let lastTasksList = [];
+
+    // Sorting and Paging Controls
+    const sortSelect = document.getElementById('sort-select');
+    const perPageSelect = document.getElementById('per-page-select');
+    const prevPageBtn = document.getElementById('prev-page-btn');
+    const nextPageBtn = document.getElementById('next-page-btn');
+    const pageInfo = document.getElementById('page-info');
+
+    // Clear All Controls
+    const clearAllBtn = document.getElementById('clear-all-btn');
+    const clearAllModal = document.getElementById('clear-all-modal');
+    const closeClearAll = document.getElementById('close-clear-all');
+    const cancelClearAll = document.getElementById('cancel-clear-all');
+    const confirmClearAll = document.getElementById('confirm-clear-all');
+    const clearAllFromDisk = document.getElementById('clear-all-from-disk');
 
     // Setup Filters
     const filterBtns = document.querySelectorAll('.filter-btn');
     filterBtns.forEach(btn => {
         btn.addEventListener('click', (e) => {
+            if (e.target.id === 'clear-all-btn') return; // Don't filter when clicking clear all
             filterBtns.forEach(b => b.classList.remove('active'));
             e.target.classList.add('active');
             currentFilter = e.target.dataset.filter;
-            // Immediate re-render isn't strictly necessary since it polls every second,
-            // but we can just trigger a poll
+            currentPage = 1; // Reset to page 1 on filter change
+            renderTasks(lastTasksList);
+        });
+    });
+
+    // Sort Event
+    sortSelect.addEventListener('change', (e) => {
+        currentSort = e.target.value;
+        currentPage = 1;
+        renderTasks(lastTasksList);
+    });
+
+    // Per Page Event
+    perPageSelect.addEventListener('change', (e) => {
+        perPage = parseInt(e.target.value);
+        currentPage = 1;
+        renderTasks(lastTasksList);
+    });
+
+    // Page Navigation Events
+    prevPageBtn.addEventListener('click', () => {
+        if (currentPage > 1) {
+            currentPage--;
+            renderTasks(lastTasksList);
+        }
+    });
+
+    nextPageBtn.addEventListener('click', () => {
+        const filteredTasks = lastTasksList.filter(t => currentFilter === 'all' || t.status === currentFilter);
+        const totalPages = Math.ceil(filteredTasks.length / perPage) || 1;
+        if (currentPage < totalPages) {
+            currentPage++;
+            renderTasks(lastTasksList);
+        }
+    });
+
+    // Clear All Logic
+    function hideClearAllModal() {
+        clearAllModal.classList.remove('show');
+    }
+    clearAllBtn.addEventListener('click', () => {
+        clearAllFromDisk.checked = false;
+        clearAllModal.classList.add('show');
+    });
+    closeClearAll.addEventListener('click', hideClearAllModal);
+    cancelClearAll.addEventListener('click', hideClearAllModal);
+    confirmClearAll.addEventListener('click', () => {
+        const deleteFiles = clearAllFromDisk.checked;
+        fetch('/api/tasks/clear', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ delete_files: deleteFiles })
+        }).then(() => {
+            hideClearAllModal();
             pollTasks();
         });
     });
@@ -147,6 +219,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let isPolling = false;
 
     function renderTasks(tasks) {
+        lastTasksList = tasks;
+
         // Update stats
         const activeCount = tasks.filter(t => t.status === 'downloading').length;
         statsBadge.textContent = `${activeCount} Active`;
@@ -154,22 +228,63 @@ document.addEventListener('DOMContentLoaded', () => {
         // Apply filter
         const filteredTasks = tasks.filter(t => currentFilter === 'all' || t.status === currentFilter);
 
-        const currentIds = filteredTasks.map(t => t.id);
+        // Apply sort
+        const sortedTasks = [...filteredTasks];
+        if (currentSort === 'default') {
+            // Newest first (reverse insertion order)
+            sortedTasks.reverse();
+        } else if (currentSort === 'name-asc') {
+            sortedTasks.sort((a, b) => {
+                const nameA = (a.filename || '').toLowerCase();
+                const nameB = (b.filename || '').toLowerCase();
+                return nameA.localeCompare(nameB);
+            });
+        } else if (currentSort === 'name-desc') {
+            sortedTasks.sort((a, b) => {
+                const nameA = (a.filename || '').toLowerCase();
+                const nameB = (b.filename || '').toLowerCase();
+                return nameB.localeCompare(nameA);
+            });
+        }
+
+        // Apply pagination
+        const totalTasks = sortedTasks.length;
+        const totalPages = Math.ceil(totalTasks / perPage) || 1;
+
+        if (currentPage > totalPages) {
+            currentPage = totalPages;
+        }
+        if (currentPage < 1) {
+            currentPage = 1;
+        }
+
+        const startIndex = (currentPage - 1) * perPage;
+        const endIndex = startIndex + perPage;
+        const paginatedTasks = sortedTasks.slice(startIndex, endIndex);
+
+        // Update pagination UI
+        pageInfo.textContent = `Page ${currentPage} / ${totalPages}`;
+        prevPageBtn.disabled = currentPage === 1;
+        nextPageBtn.disabled = currentPage === totalPages;
+
+        const visibleIds = paginatedTasks.map(t => t.id);
         
-        // Remove old elements that shouldn't be rendered
+        // Remove elements that shouldn't be rendered on this page
         Array.from(downloadsList.children).forEach(child => {
-            if (!currentIds.includes(child.dataset.id)) {
+            if (!visibleIds.includes(child.dataset.id)) {
                 child.remove();
             }
         });
 
-        filteredTasks.forEach(task => {
+        // Render or update elements in the correct order
+        paginatedTasks.forEach((task, index) => {
             let el = document.getElementById(`task-${task.id}`);
             if (!el) {
                 el = document.createElement('div');
                 el.className = 'task-item';
                 el.id = `task-${task.id}`;
                 el.dataset.id = task.id;
+                el.dataset.status = ''; // Initialize status tracker
                 
                 el.innerHTML = `
                     <div class="task-header">
@@ -190,69 +305,109 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                     <div class="error-msg"></div>
                 `;
-                downloadsList.prepend(el); // add new to top
             }
 
-            // Update details
-            el.querySelector('.task-name').textContent = task.filename;
+            // Update details only if they changed
+            const nameEl = el.querySelector('.task-name');
+            if (nameEl.textContent !== task.filename) {
+                nameEl.textContent = task.filename;
+            }
             
             const statusEl = el.querySelector('.task-status');
-            statusEl.textContent = task.status.toUpperCase();
-            statusEl.className = `task-status status-${task.status}`;
+            const expectedStatusText = task.status.toUpperCase();
+            if (statusEl.textContent !== expectedStatusText) {
+                statusEl.textContent = expectedStatusText;
+                statusEl.className = `task-status status-${task.status}`;
+            }
             
             const pBar = el.querySelector('.progress-bar');
-            pBar.style.width = `${task.progress_percent}%`;
-            if (task.status === 'downloading') {
-                pBar.classList.add('striped');
-            } else {
-                pBar.classList.remove('striped');
+            const expectedWidth = `${task.progress_percent}%`;
+            if (pBar.style.width !== expectedWidth) {
+                pBar.style.width = expectedWidth;
+            }
+            
+            const isDownloading = task.status === 'downloading';
+            if (pBar.classList.contains('striped') !== isDownloading) {
+                if (isDownloading) {
+                    pBar.classList.add('striped');
+                } else {
+                    pBar.classList.remove('striped');
+                }
             }
 
             const sizeStr = `${formatSize(task.downloaded_bytes)} / ${formatSize(task.total_bytes)}`;
-            el.querySelector('.task-size').textContent = sizeStr;
+            const sizeEl = el.querySelector('.task-size');
+            if (sizeEl.textContent !== sizeStr) {
+                sizeEl.textContent = sizeStr;
+            }
             
-            // Hide speed if not downloading
             const speedEl = el.querySelector('.task-speed');
-            if (task.status === 'downloading') {
-                speedEl.textContent = `${formatSize(task.speed_bytes_sec)}/s`;
-                speedEl.style.display = 'block';
+            if (isDownloading) {
+                const expectedSpeed = `${formatSize(task.speed_bytes_sec)}/s`;
+                if (speedEl.textContent !== expectedSpeed) {
+                    speedEl.textContent = expectedSpeed;
+                }
+                if (speedEl.style.display !== 'block') {
+                    speedEl.style.display = 'block';
+                }
             } else {
-                speedEl.style.display = 'none';
+                if (speedEl.style.display !== 'none') {
+                    speedEl.style.display = 'none';
+                }
             }
 
             if (task.status === 'error') {
-                el.classList.add('has-error');
-                el.querySelector('.error-msg').textContent = task.error_msg;
+                if (!el.classList.contains('has-error')) {
+                    el.classList.add('has-error');
+                }
+                const errorEl = el.querySelector('.error-msg');
+                if (errorEl.textContent !== task.error_msg) {
+                    errorEl.textContent = task.error_msg;
+                }
             } else {
-                el.classList.remove('has-error');
+                if (el.classList.contains('has-error')) {
+                    el.classList.remove('has-error');
+                }
             }
 
-            // Render Actions
-            const actionsContainer = el.querySelector('.task-actions');
-            let actionsHtml = '';
-            
-            const pauseIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
-            const playIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>`;
-            const stopIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg>`;
-            const retryIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>`;
-            const folderIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`;
-            const deleteIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`;
+            // Only update actions if status changed or actions haven't been rendered yet
+            if (el.dataset.status !== task.status) {
+                el.dataset.status = task.status;
+                
+                const actionsContainer = el.querySelector('.task-actions');
+                let actionsHtml = '';
+                
+                const pauseIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
+                const playIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>`;
+                const stopIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg>`;
+                const retryIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>`;
+                const folderIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`;
+                const deleteIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`;
 
-            if (task.status === 'downloading' || task.status === 'pending') {
-                actionsHtml += `<button class="task-action-btn" title="Pause" onclick="taskAction('${task.id}', 'pause')">${pauseIcon}</button>`;
-                actionsHtml += `<button class="task-action-btn" title="Stop" onclick="taskAction('${task.id}', 'stop')">${stopIcon}</button>`;
-            } else if (task.status === 'paused' || task.status === 'stopped') {
-                actionsHtml += `<button class="task-action-btn" title="Resume" onclick="taskAction('${task.id}', 'resume')">${playIcon}</button>`;
-                actionsHtml += `<button class="task-action-btn" title="Retry/Restart" onclick="taskAction('${task.id}', 'retry')">${retryIcon}</button>`;
-            } else if (task.status === 'error' || task.status === 'completed') {
-                actionsHtml += `<button class="task-action-btn" title="Retry" onclick="taskAction('${task.id}', 'retry')">${retryIcon}</button>`;
+                if (task.status === 'downloading' || task.status === 'pending') {
+                    actionsHtml += `<button class="task-action-btn" title="Pause" onclick="taskAction('${task.id}', 'pause')">${pauseIcon}</button>`;
+                    actionsHtml += `<button class="task-action-btn" title="Stop" onclick="taskAction('${task.id}', 'stop')">${stopIcon}</button>`;
+                } else if (task.status === 'paused' || task.status === 'stopped') {
+                    actionsHtml += `<button class="task-action-btn" title="Resume" onclick="taskAction('${task.id}', 'resume')">${playIcon}</button>`;
+                    actionsHtml += `<button class="task-action-btn" title="Retry/Restart" onclick="taskAction('${task.id}', 'retry')">${retryIcon}</button>`;
+                } else if (task.status === 'error' || task.status === 'completed') {
+                    actionsHtml += `<button class="task-action-btn" title="Retry" onclick="taskAction('${task.id}', 'retry')">${retryIcon}</button>`;
+                }
+                
+                actionsHtml += `<button class="task-action-btn" title="Open Folder" onclick="openFolder('${task.id}')">${folderIcon}</button>`;
+                actionsHtml += `<button class="task-action-btn" style="color: var(--error);" title="Delete" onclick="promptDelete('${task.id}')">${deleteIcon}</button>`;
+
+                actionsContainer.innerHTML = actionsHtml;
             }
-            
-            // Add Open Folder and Delete buttons for all
-            actionsHtml += `<button class="task-action-btn" title="Open Folder" onclick="openFolder('${task.id}')">${folderIcon}</button>`;
-            actionsHtml += `<button class="task-action-btn" style="color: var(--error);" title="Delete" onclick="promptDelete('${task.id}')">${deleteIcon}</button>`;
 
-            actionsContainer.innerHTML = actionsHtml;
+            // Only append or move if it is not at the correct index
+            if (downloadsList.children[index] !== el) {
+                if (downloadsList.children[index]) {
+                    downloadsList.insertBefore(el, downloadsList.children[index]);
+                } else {
+                    downloadsList.appendChild(el);
+                }
+            }
         });
     }
 
